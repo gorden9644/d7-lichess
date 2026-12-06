@@ -168,9 +168,9 @@ ORDER BY d1p DESC;</pre></div>
        WHEN cohort &lt;= '2026-08-31' THEN '4 авг 28-31'
        ELSE '5 сентябрь' END AS period,
   COUNT(*) AS cohorts, SUM(d0) AS newcomers,
-  ROUND(100.0*SUM(d1)/SUM(d0), 1) AS d1,
-  ROUND(100.0*SUM(d7)/SUM(d0), 1) AS d7,
-  ROUND(100.0*SUM(d30)/SUM(d0), 1) AS d30
+  ROUND(100.0*SUM(d1)/SUM(CASE WHEN d1 IS NOT NULL THEN d0 END), 1) AS d1,
+  ROUND(100.0*SUM(d7)/SUM(CASE WHEN d7 IS NOT NULL THEN d0 END), 1) AS d7,
+  ROUND(100.0*SUM(d30)/SUM(CASE WHEN d30 IS NOT NULL THEN d0 END), 1) AS d30
 FROM cohorts GROUP BY period ORDER BY period;</pre></div>
 
   <table>
