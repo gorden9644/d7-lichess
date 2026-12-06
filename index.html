@@ -49,23 +49,39 @@
 
 <section id="t1">
   <h2>Задание 1. Рекорд или проблема</h2>
-  <p class="note">24 907 пользователей, 207 640 строк активности, 1 июля – 28 сентября.</p>
+  <p class="note">Период: 1 июля – 28 сентября 2026, 90 дней.</p>
 
-  <h3>DAU по дням</h3>
+  <h3>1. Период и пользователи</h3>
+  <p>24 907 пользователей, 207 640 строк активности. Пользователей больше, чем зарегистрировалось за период, потому что в активности все, кто заходил, включая пришедших до июля: новичков ~20 907, остальные ~4 000 — старые аккаунты. Новичок — тот, у кого <code class="inline">signup_date</code> попадает в период.</p>
+  <div class="block"><button class="copy">копировать</button><pre>SELECT MIN(date), MAX(date) FROM activity;
+SELECT COUNT(*) FROM users;
+SELECT COUNT(*) FROM newcomers;</pre></div>
+
+  <h3>2. DAU по дням</h3>
+  <p>DAU 1 июля — 1109 (контрольная точка). Максимумы приходятся на 7–9 августа: когорта 7 августа дала 1591 новичка против обычных 110–160. Минимум — 19 августа, когда провалились все когорты сразу (521 против 1256 и 1243). Ритм недели — выходные выше будней; событие отличается тем, что ломает ритм в 2–3 раза.</p>
   <div class="block"><button class="copy">копировать</button><pre>SELECT date, COUNT(DISTINCT user_id) AS dau
 FROM act
 GROUP BY date
 ORDER BY date;</pre></div>
 
-  <h3>WAU по неделям — с проверкой полноты</h3>
+  <h3>3. WAU по неделям</h3>
+  <p>14 недель; первая и последняя неполные. Проверка — <code class="inline">COUNT(DISTINCT date) &lt; 7</code>. Сравнивать неполную неделю с полной нельзя: разница будет из-за длины периода, а не поведения людей.</p>
   <div class="block"><button class="copy">копировать</button><pre>SELECT week,
        COUNT(DISTINCT date) AS days,
        COUNT(DISTINCT user_id) AS wau
 FROM act
 GROUP BY week
-ORDER BY week;   -- days < 7 = неполная неделя, сравнивать нельзя</pre></div>
+ORDER BY week;</pre></div>
 
-  <h3>MAU и липкость</h3>
+  <h3>4. MAU по месяцам</h3>
+  <p>Три месяца: июль, август, сентябрь. MAU не равен сумме DAU: человек, заходивший 20 дней, входит в сумму 20 раз, а в MAU — один.</p>
+  <div class="block"><button class="copy">копировать</button><pre>SELECT month, COUNT(DISTINCT user_id) AS mau
+FROM act
+GROUP BY month
+ORDER BY month;</pre></div>
+
+  <h3>5. Средний DAU и липкость</h3>
+  <p>Липкость = средний DAU / MAU. MAU растёт, липкость падает — значит рост идёт за счёт тех, кто заходит редко, а не за счёт ядра.</p>
   <div class="block"><button class="copy">копировать</button><pre>WITH d AS (
   SELECT month, date, COUNT(DISTINCT user_id) AS dau
   FROM act GROUP BY 1, 2
@@ -78,7 +94,8 @@ SELECT m.month, ROUND(AVG(d.dau)) AS avg_dau, m.mau,
 FROM d JOIN m USING (month)
 GROUP BY m.month;</pre></div>
 
-  <h3>MAU: новички месяца против остальных</h3>
+  <h3>6. Новички месяца в MAU</h3>
+  <p>Делим MAU каждого месяца на тех, кто зарегистрировался в этом же месяце, и остальных. У старых липкость стабильна, у новичков падает — проблема в первых днях, а не в продукте целиком.</p>
   <div class="block"><button class="copy">копировать</button><pre>WITH m AS (
   SELECT month, user_id, MAX(signup_month = month) AS is_new
   FROM act GROUP BY month, user_id
@@ -86,14 +103,15 @@ GROUP BY m.month;</pre></div>
 SELECT month, is_new, COUNT(*) AS users
 FROM m GROUP BY month, is_new ORDER BY month;</pre></div>
 
-  <h3>Кто остался</h3>
+  <h3>7. Кто остался</h3>
+  <p>Июльских новичков 4 003, августовских 12 675. Если бы август держался на уровне июля (42.3 % на второй день против 23.6 %), вернулось бы примерно на 2 370 человек больше уже на второй день.</p>
   <div class="block"><button class="copy">копировать</button><pre>SELECT 'июль→авг' AS pair, COUNT(DISTINCT user_id) AS came
 FROM act WHERE signup_month = '2026-07' AND month = '2026-08'
 UNION ALL
 SELECT 'авг→сен', COUNT(DISTINCT user_id)
 FROM act WHERE signup_month = '2026-08' AND month = '2026-09';</pre></div>
 
-  <div class="key">Проблема есть: удержание новичков 42 % (июль) → 24 % (волна августа). MAU рекордный, потому что считает всех, кто зашёл хотя бы раз.</div>
+  <div class="key">Проблема есть: удержание 42 % (июль) → 24 % (волна августа). MAU рекордный, потому что считает всех, кто зашёл хотя бы раз.</div>
 </section>
 
 <section id="t2">
