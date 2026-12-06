@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>D7 Lichess — задания 1–4</title>
+<style>
+  :root { --fg:#1f2328; --muted:#57606a; --line:#d0d7de; --code:#f6f8fa; --accent:#1f6feb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.55 -apple-system,"Segoe UI",Roboto,sans-serif; color:var(--fg); background:#fff; }
+  header { padding:24px 20px 8px; max-width:900px; margin:0 auto; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 16px; }
+  nav { position:sticky; top:0; background:#fff; border-bottom:1px solid var(--line); z-index:5; }
+  nav div { max-width:900px; margin:0 auto; padding:8px 20px; display:flex; gap:14px; flex-wrap:wrap; }
+  nav a { color:var(--accent); text-decoration:none; font-size:14px; }
+  main { max-width:900px; margin:0 auto; padding:8px 20px 60px; }
+  section { padding-top:26px; border-top:1px solid var(--line); margin-top:26px; }
+  section:first-of-type { border-top:0; }
+  h2 { font-size:21px; margin:0 0 6px; }
+  h3 { font-size:16px; margin:18px 0 6px; }
+  p { margin:8px 0; }
+  .note { color:var(--muted); font-size:14px; }
+  .block { position:relative; margin:10px 0 16px; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:12px 14px; overflow:auto; font:13px/1.45 ui-monospace,Menlo,Consolas,monospace; }
+  button.copy { position:absolute; top:6px; right:6px; font-size:12px; padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--muted); cursor:pointer; }
+  button.copy:hover { color:var(--fg); }
+  button.copy.done { color:#1a7f37; border-color:#1a7f37; }
+  table { border-collapse:collapse; width:100%; margin:10px 0 16px; font-size:14px; }
+  th, td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  th { background:var(--code); }
+  .key { border-left:3px solid var(--accent); padding:2px 0 2px 12px; margin:10px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>День 7 — «Зашёл и не вернулся»</h1>
+  <p class="sub">Lichess, задания 1–4: что считаю, каким запросом и что отвечаю.</p>
+</header>
+
+<nav><div>
+  <a href="#t1">1. Рекорд или проблема</a>
+  <a href="#t2">2. Когортный отчёт</a>
+  <a href="#t3">3. Почему уходят</a>
+  <a href="#t4">4. Что делать первым</a>
+</div></nav>
+
+<main>
+
+<section id="t1">
+  <h2>Задание 1. Рекорд или проблема</h2>
+  <p class="note">24 907 пользователей, 207 640 строк активности, 1 июля – 28 сентября.</p>
+
+  <h3>DAU по дням</h3>
+  <div class="block"><button class="copy">копировать</button><pre>SELECT date, COUNT(DISTINCT user_id) AS dau
+FROM act
+GROUP BY date
+ORDER BY date;</pre></div>
+
+  <h3>WAU по неделям — с проверкой полноты</h3>
+  <div class="block"><button class="copy">копировать</button><pre>SELECT week,
+       COUNT(DISTINCT date) AS days,
+       COUNT(DISTINCT user_id) AS wau
+FROM act
+GROUP BY week
+ORDER BY week;   -- days < 7 = неполная неделя, сравнивать нельзя</pre></div>
+
+  <h3>MAU и липкость</h3>
+  <div class="block"><button class="copy">копировать</button><pre>WITH d AS (
+  SELECT month, date, COUNT(DISTINCT user_id) AS dau
+  FROM act GROUP BY 1, 2
+), m AS (
+  SELECT month, COUNT(DISTINCT user_id) AS mau
+  FROM act GROUP BY 1
+)
+SELECT m.month, ROUND(AVG(d.dau)) AS avg_dau, m.mau,
+       ROUND(100.0 * AVG(d.dau) / m.mau, 1) AS stickiness
+FROM d JOIN m USING (month)
+GROUP BY m.month;</pre></div>
+
+  <h3>MAU: новички месяца против остальных</h3>
+  <div class="block"><button class="copy">копировать</button><pre>WITH m AS (
+  SELECT month, user_id, MAX(signup_month = month) AS is_new
+  FROM act GROUP BY month, user_id
+)
+SELECT month, is_new, COUNT(*) AS users
+FROM m GROUP BY month, is_new ORDER BY month;</pre></div>
+
+  <h3>Кто остался</h3>
+  <div class="block"><button class="copy">копировать</button><pre>SELECT 'июль→авг' AS pair, COUNT(DISTINCT user_id) AS came
+FROM act WHERE signup_month = '2026-07' AND month = '2026-08'
+UNION ALL
+SELECT 'авг→сен', COUNT(DISTINCT user_id)
+FROM act WHERE signup_month = '2026-08' AND month = '2026-09';</pre></div>
+
+  <div class="key">Проблема есть: удержание новичков 42 % (июль) → 24 % (волна августа). MAU рекордный, потому что считает всех, кто зашёл хотя бы раз.</div>
+</section>
+
+<section id="t2">
+  <h2>Задание 2. Когортный отчёт</h2>
+  <p class="note">90 когорт, 20 907 новичков.</p>
+
+  <h3>Удержание дня 1, 7, 30</h3>
+  <div class="block"><button class="copy">копировать</button><pre>SELECT cohort,
+       ROUND(100.0*d1/d0, 1)  AS d1p,
+       ROUND(100.0*d7/d0, 1)  AS d7p,
+       ROUND(100.0*d30/d0, 1) AS d30p
+FROM cohorts
+WHERE d0 > 0
+ORDER BY d1p DESC;</pre></div>
+
+  <h3>Периоды</h3>
+  <div class="block"><button class="copy">копировать</button><pre>SELECT
+  CASE WHEN cohort &lt;= '2026-07-31' THEN '1 июль'
+       WHEN cohort &lt;= '2026-08-06' THEN '2 авг 1-6'
+       WHEN cohort &lt;= '2026-08-27' THEN '3 волна 7-27'
+       WHEN cohort &lt;= '2026-08-31' THEN '4 авг 28-31'
+       ELSE '5 сентябрь' END AS period,
+  COUNT(*) AS cohorts, SUM(d0) AS newcomers,
+  ROUND(100.0*SUM(d1)/SUM(d0), 1) AS d1,
+  ROUND(100.0*SUM(d7)/SUM(d0), 1) AS d7,
+  ROUND(100.0*SUM(d30)/SUM(d0), 1) AS d30
+FROM cohorts GROUP BY period ORDER BY period;</pre></div>
+
+  <table>
+    <tr><th>период</th><th>когорт</th><th>новичков</th><th>d1</th><th>d7</th><th>d30</th></tr>
+    <tr><td>июль</td><td>31</td><td>4003</td><td>42.3</td><td>23.4</td><td>11.7</td></tr>
+    <tr><td>авг 1–6</td><td>6</td><td>785</td><td>42.4</td><td>22.8</td><td>12.0</td></tr>
+    <tr><td>волна 7–27</td><td>21</td><td>9589</td><td>23.6</td><td>11.3</td><td>4.4</td></tr>
+    <tr><td>авг 28–31</td><td>4</td><td>2301</td><td>21.8</td><td>10.0</td><td>4.2</td></tr>
+    <tr><td>сентябрь</td><td>28</td><td>4229</td><td>38.6</td><td>22.3</td><td>—</td></tr>
+  </table>
+
+  <h3>19 августа — проверка не по cohorts</h3>
+  <div class="block"><button class="copy">копировать</button><pre>SELECT date, COUNT(DISTINCT user_id) AS dau
+FROM act
+WHERE date BETWEEN '2026-08-17' AND '2026-08-21'
+GROUP BY date ORDER BY date;</pre></div>
+
+  <div class="key">d1: 42 % → 23.6 %. 19 августа — 521 против 1256 и 1243: технический провал, а не отток.</div>
+</section>
+
+<section id="t3">
+  <h2>Задание 3. Почему уходят</h2>
+
+  <p class="note">Путь: главная → лобби (выбор времени) → партия → экран после партии → регистрация → «Учиться». Уходят на шаге 4: экран предлагает только «играть снова».</p>
+
+  <h3>Сигналы</h3>
+  <table>
+    <tr><th>№</th><th>о чём</th><th>к чему</th><th>верить?</th></tr>
+    <tr><td>1</td><td>7 поражений подряд, соперники ~1500</td><td>H1 + H4</td><td>да, конкретный путь</td></tr>
+    <tr><td>2</td><td>«где учиться», нашёл только через поиск</td><td>H3</td><td>да, прямой запрос</td></tr>
+    <tr><td>3</td><td>выбрал 1+0, не понял правила</td><td>H2</td><td>да, но единичный</td></tr>
+    <tr><td>4</td><td>3★: «кидают к сильным»</td><td>H4</td><td>да, объяснение — догадка</td></tr>
+    <tr><td>5</td><td>«серии дней и уведомления»</td><td>не про удержание</td><td>нет, противоречит 12</td></tr>
+    <tr><td>6</td><td>опрос: 23 из 1200</td><td>H3 / H4</td><td>слабо, 2 % ответов</td></tr>
+    <tr><td>7</td><td>переводы 3–6 недель</td><td>ограничение</td><td>влияет на выбор</td></tr>
+    <tr><td>8</td><td>тёмная тема</td><td>не про удержание</td><td>нет</td></tr>
+    <tr><td>9</td><td>тренер: разбор одной ошибки</td><td>H1 / H5</td><td>да, практика</td></tr>
+    <tr><td>10</td><td>экран 3 дня, рейтинг — недели</td><td>ограничение</td><td> effort </td></tr>
+    <tr><td>11</td><td>«одной партии мало»</td><td>H3</td><td>да</td></tr>
+    <tr><td>12</td><td>ветеран: «не дёргайте»</td><td>принципы</td><td>да, ограничение</td></tr>
+  </table>
+
+  <p class="note">Громкий — 1, надёжный — 9, опасный — 5: уведомления против принципов сайта.</p>
+
+  <h3>H1. После поражения — тупик</h3>
+  <div class="block"><button class="copy">копировать</button><pre>SELECT wins0 = 0 AS no_wins, COUNT(*) AS n,
+       ROUND(100.0 * AVG(back_w1), 1) AS back_w1
+FROM newcomers
+WHERE full_week = 1
+GROUP BY 1;</pre></div>
+
+  <h3>H3. Обучение спрятано</h3>
+  <div class="block"><button class="copy">копировать</button><pre>SELECT lessons0 > 0 AS did_lessons, COUNT(*) AS n,
+       ROUND(100.0 * AVG(back_w1), 1) AS back_w1
+FROM newcomers
+WHERE full_week = 1
+GROUP BY 1;</pre></div>
+
+  <h3>Проверка на честность</h3>
+  <div class="block"><button class="copy">копировать</button><pre>SELECT signup_date &lt;= '2026-07-31' AS july,
+       wins0 = 0 AS no_wins, COUNT(*) AS n,
+       ROUND(100.0 * AVG(back_w1), 1) AS back_w1
+FROM newcomers
+WHERE full_week = 1
+GROUP BY 1, 2;</pre></div>
+
+  <table>
+    <tr><th>гипотеза</th><th>вердикт</th><th>в 4-е</th></tr>
+    <tr><td>H1</td><td>не опровергнута; другое объяснение — проигрывают почти все</td><td>да</td></tr>
+    <tr><td>H2</td><td>не проверить: нет контроля времени</td><td>нет</td></tr>
+    <tr><td>H3</td><td>подтверждается сигналами 2 и 11, риск самоотбора</td><td>да</td></tr>
+    <tr><td>H4</td><td>не проверить: нет рейтинга</td><td>да, низкая уверенность</td></tr>
+    <tr><td>H5</td><td>своя: нужен второй шаг после партии</td><td>да</td></tr>
+  </table>
+</section>
+
+<section id="t4">
+  <h2>Задание 4. Что делать первым</h2>
+  <p class="note">Месяц — август, 12 675 новичков.</p>
+
+  <h3>Охват</h3>
+  <div class="block"><button class="copy">копировать</button><pre>SELECT
+  SUM(games0 &gt; 0)               AS played,
+  SUM(games0 &gt; 0 AND wins0 = 0) AS lost,
+  SUM(lessons0 = 0)               AS no_lessons,
+  COUNT(*)                        AS all_newcomers
+FROM newcomers
+WHERE signup_month = '2026-08';</pre></div>
+
+  <h3>RICE</h3>
+  <div class="block"><button class="copy">копировать</button><pre>SELECT id, name, reach, impact, confidence, effort,
+       ROUND(reach * impact * confidence / 100.0 / effort) AS rice
+FROM rice ORDER BY rice DESC;</pre></div>
+
+  <table>
+    <tr><th>гипотеза</th><th>reach</th><th>impact</th><th>conf</th><th>effort</th><th>RICE</th></tr>
+    <tr><td>H1 разбор ошибки</td><td>4200</td><td>2</td><td>70</td><td>10</td><td>588</td></tr>
+    <tr><td>H2 подсказка про время</td><td>2500</td><td>1</td><td>30</td><td>1.5</td><td>500</td></tr>
+    <tr><td>H3 блок обучения после партии</td><td>8000</td><td>2</td><td>60</td><td>6</td><td>1600</td></tr>
+    <tr><td>H4 подбор по силе</td><td>12675</td><td>3</td><td>40</td><td>23</td><td>661</td></tr>
+  </table>
+
+  <h3>Бюджет решения H3</h3>
+  <table>
+    <tr><th>что</th><th>кто</th><th>дни</th><th>₽</th></tr>
+    <tr><td>макет блока</td><td>дизайнер</td><td>2</td><td>32 000</td></tr>
+    <tr><td>вёрстка</td><td>фронт</td><td>3</td><td>60 000</td></tr>
+    <tr><td>данные и подбор задачи</td><td>бэкенд</td><td>3</td><td>72 000</td></tr>
+    <tr><td>подборка задач</td><td>тренер</td><td>1</td><td>10 000</td></tr>
+    <tr><td>A/B</td><td>аналитик</td><td>3</td><td>48 000</td></tr>
+    <tr><td>модерация</td><td>модератор</td><td>4</td><td>24 000</td></tr>
+    <tr><th colspan="3">итого</th><th>246 000 из 600 000</th></tr>
+  </table>
+
+  <p class="note">Разработки 6 дней из 20. Срок 3 недели + 1–2 недели переводов = 5 из 6. H4 не проходит: 23 дня при лимите 20.</p>
+
+  <div class="key">Выбор: H3 — после партии одна задача по ошибке и ссылка на урок. Дёшево, данные уже есть, короткие строки, рейтинг не трогаем.</div>
+</section>
+
+</main>
+
+<footer>D7 · Lichess retention · задания 1–4</footer>
+
+<script>
+document.querySelectorAll('button.copy').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var code = btn.parentElement.querySelector('pre').innerText;
+    navigator.clipboard.writeText(code).then(function () {
+      btn.textContent = 'скопировано';
+      btn.classList.add('done');
+      setTimeout(function () { btn.textContent = 'копировать'; btn.classList.remove('done'); }, 1500);
+    });
+  });
+});
+</script>
+</body>
+</html>
